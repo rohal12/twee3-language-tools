@@ -31,6 +31,7 @@ import { SpindleLinkProvider } from './spindle-0/links';
 import { SpindleSemanticTokensProvider, spindleLegend } from './spindle-0/semantic-tokens';
 import { SpindleSignatureHelpProvider } from './spindle-0/signature';
 import { SpindleReferenceProvider } from './spindle-0/references';
+import { SpindleRenameProvider } from './spindle-0/rename';
 import { packer } from './story-map/packer';
 
 import { passageCounter } from './status-bar';
@@ -580,6 +581,11 @@ export async function activate(ctx: vscode.ExtensionContext) {
 		vscode.languages.registerReferenceProvider(
 			{ language: spindle0Language.LanguageID },
 			new SpindleReferenceProvider(ctx)
+		)
+		,
+		vscode.languages.registerRenameProvider(
+			{ language: spindle0Language.LanguageID },
+			new SpindleRenameProvider(ctx)
 		)
 		,
 		vscode.commands.registerCommand("twee3LanguageTools.passageCounter.clickCheck", sbStoryMapConfirmationDialog)
