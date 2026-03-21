@@ -3,6 +3,7 @@ import { Arg, ArgType, makeMacroArgumentsRange, parseArguments, ParsedArguments,
 import { ArgumentError, ArgumentWarning, ChosenVariantInformation, findParameterType, Parameters, ParameterType, parseMacroParameters } from './parameters';
 import { getWorkspacePassages, Passage } from '../passage';
 import { getConfiguration, parseConfiguration } from './configuration';
+import { getWidgets } from './widgets';
 import _ from 'lodash';
 
 export type MacroName = string;
@@ -702,6 +703,47 @@ export const diagnostics = async function (ctx: vscode.ExtensionContext, documen
 					message: `Passage "${targetName}" not found in workspace.`,
 					source: "spindle-0",
 					code: 300
+				});
+			}
+		}
+	}
+
+	// Widget argument count validation
+	if (vscode.workspace.getConfiguration("twee3LanguageTools.spindle-0.warning").get("widgetArgumentCount")) {
+		const widgets = getWidgets();
+		const collectedMacros = (await collectCache.get(document))?.macros || [];
+
+		for (const el of collectedMacros) {
+			if (!el.open) continue;
+			const widget = widgets.get(el.name);
+			if (!widget || widget.parameters.length === 0) continue;
+
+			const macroLine = document.lineAt(el.range.start.line).text;
+			const macroText = macroLine.substring(el.range.start.character, el.range.end.character);
+			const nameEnd = macroText.indexOf(el.name) + el.name.length;
+			const argsText = macroText.substring(nameEnd).replace(/^\s+/, '').replace(/\}$/, '').trim();
+
+			if (!argsText) {
+				if (widget.parameters.length > 0) {
+					d.push({
+						severity: vscode.DiagnosticSeverity.Warning,
+						range: el.range,
+						message: `Widget "${el.name}" expects ${widget.parameters.length} argument(s), got 0.`,
+						source: "spindle-0",
+						code: 301
+					});
+				}
+				continue;
+			}
+
+			const argCount = argsText.split(',').length;
+			if (argCount !== widget.parameters.length) {
+				d.push({
+					severity: vscode.DiagnosticSeverity.Warning,
+					range: el.range,
+					message: `Widget "${el.name}" expects ${widget.parameters.length} argument(s), got ${argCount}.`,
+					source: "spindle-0",
+					code: 301
 				});
 			}
 		}
