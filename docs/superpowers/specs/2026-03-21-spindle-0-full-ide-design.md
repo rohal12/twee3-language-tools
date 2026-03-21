@@ -214,8 +214,7 @@ Typing inside `{textbox `:
 
 **Widget references** (cursor on widget name):
 - The `{widget "name" ...}` definition
-- All `{widgetName ...}` invocations
-- All `{include widgetName}` calls
+- All `{widgetName ...}` invocations (widgets are invoked as macros by name)
 - Scans entire workspace
 
 ### Implementation
