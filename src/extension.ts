@@ -27,6 +27,7 @@ import * as spindle0CodeActions from './spindle-0/code-actions';
 import * as spindle0Macros from './spindle-0/macros';
 import * as spindle0Widgets from './spindle-0/widgets';
 import { SpindleCompletionProvider } from './spindle-0/completions';
+import { SpindleLinkProvider } from './spindle-0/links';
 import { packer } from './story-map/packer';
 
 import { passageCounter } from './status-bar';
@@ -554,6 +555,11 @@ export async function activate(ctx: vscode.ExtensionContext) {
 			{ language: spindle0Language.LanguageID },
 			new SpindleCompletionProvider(ctx),
 			'{', '$', '_', '@', '[', '.'
+		)
+		,
+		vscode.languages.registerDocumentLinkProvider(
+			{ language: spindle0Language.LanguageID },
+			new SpindleLinkProvider(ctx)
 		)
 		,
 		vscode.commands.registerCommand("twee3LanguageTools.passageCounter.clickCheck", sbStoryMapConfirmationDialog)
