@@ -28,6 +28,7 @@ import * as spindle0Macros from './spindle-0/macros';
 import * as spindle0Widgets from './spindle-0/widgets';
 import { SpindleCompletionProvider } from './spindle-0/completions';
 import { SpindleLinkProvider } from './spindle-0/links';
+import { SpindleSemanticTokensProvider, spindleLegend } from './spindle-0/semantic-tokens';
 import { packer } from './story-map/packer';
 
 import { passageCounter } from './status-bar';
@@ -196,6 +197,12 @@ export async function activate(ctx: vscode.ExtensionContext) {
 	ctx.subscriptions.push(
 		mapShowCommand, mapStopCommand, sbPassageCounter,
 		vscode.languages.registerDocumentSemanticTokensProvider(documentSelector, new DocumentSemanticTokensProvider(ctx), legend)
+		,
+		vscode.languages.registerDocumentSemanticTokensProvider(
+			{ language: spindle0Language.LanguageID },
+			new SpindleSemanticTokensProvider(ctx),
+			spindleLegend
+		)
 		,
 		vscode.languages.registerDocumentSymbolProvider(documentSelector, new PassageSymbolProvider(ctx))
 		,

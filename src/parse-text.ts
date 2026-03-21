@@ -2,6 +2,8 @@ import * as vscode from "vscode";
 import { getWorkspacePassages, Passage, PassageListProvider } from "./passage";
 import * as sugarcube2Macros from "./sugarcube-2/macros";
 import * as sugarcube2Language from "./sugarcube-2/configuration";
+import * as spindle0Macros from "./spindle-0/macros";
+import * as spindle0Language from "./spindle-0/configuration";
 
 interface IParsedToken {
 	line: number;
@@ -119,6 +121,7 @@ export async function parseRawText(context: vscode.ExtensionContext, document: R
 			const specialPassages = ["StoryTitle", "StoryData", "Start"];
 			
 			if (document.languageId === sugarcube2Language.LanguageID) specialPassages.push("PassageDone", "PassageFooter", "PassageHeader", "PassageReady", "Start", "StoryAuthor", "StoryBanner", "StoryCaption", "StoryDisplayTitle", "StoryInit", "StoryInterface", "StoryMenu", "StorySettings", "StoryShare", "StorySubtitle", "StoryTitle");
+			if (document.languageId === spindle0Language.LanguageID) specialPassages.push("StoryInit", "StoryVariables", "StoryInterface", "StoryScript", "SaveTitle");
 
 			const specialName = specialPassages.includes(passageName);
 			
@@ -206,6 +209,11 @@ export async function parseRawText(context: vscode.ExtensionContext, document: R
 				macroCount: countMacro(passageText),
 			});
 		}
+		else if (document.languageId === spindle0Language.LanguageID) {
+			Object.assign(newPassage.meta, {
+				wordCount: countWordsSpindle(passageText),
+			});
+		}
 		else {
 			Object.assign(newPassage.meta, {
 				wordCount: genericCountWords(passageText),
@@ -216,6 +224,7 @@ export async function parseRawText(context: vscode.ExtensionContext, document: R
 	if (!passageStore) {
 		await context.workspaceState.update("passages", passages.concat(newPassages));
 		if (document.languageId === sugarcube2Language.LanguageID) sugarcube2Macros.argumentCache.clearMacrosUsingPassage();
+		if (document.languageId === spindle0Language.LanguageID) spindle0Macros.argumentCache.clearMacrosUsingPassage();
 	}
 	else if (passageStore instanceof Array)
 		passageStore.push(newPassages);
@@ -248,6 +257,20 @@ function countWords(text: string): number {
 	text = text.replace(commentRegex, ''); // Remove comments
 	text = text.replace(htmlTagRegex, ' '); // Remove HTML tags
 	text = text.replace(/\s+/g, ' ').trim(); // Normalize spaces
+
+	const words = text.match(wordRegex) || [];
+	return words.length;
+}
+
+const spindleCommentRegex = /<!--.*?-->/gs;
+const spindleMacroRegex = /(?<!\\)\{[^}]*\}/g;
+
+function countWordsSpindle(text: string): number {
+	text = text.replace(spindleMacroRegex, ''); // Remove {macros}
+	text = text.replace(/\[[^\]]*\]/g, ''); // Remove content inside []
+	text = text.replace(spindleCommentRegex, ''); // Remove HTML comments
+	text = text.replace(htmlTagRegex, ' '); // Remove HTML tags
+	text = text.replace(/\s+/g, ' ').trim();
 
 	const words = text.match(wordRegex) || [];
 	return words.length;
@@ -308,6 +331,9 @@ export class DocumentSemanticTokensProvider implements vscode.DocumentSemanticTo
 	constructor(private context: vscode.ExtensionContext) { }
 
 	async provideDocumentSemanticTokens(document: vscode.TextDocument, token: vscode.CancellationToken): Promise<vscode.SemanticTokens> {
+		if (document.languageId === 'twee3-spindle-0') {
+			return new vscode.SemanticTokens(new Uint32Array(0));
+		}
 		const allTokens = await parseText(this.context, document);
 		const builder = new vscode.SemanticTokensBuilder();
 		allTokens.forEach((_token) => {

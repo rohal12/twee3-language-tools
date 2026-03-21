@@ -188,6 +188,15 @@
 						"punctuation"
 					]
 				}
+			},
+			{
+				"language": "twee3-spindle-0",
+				"scopes": {
+					"function.defaultLibrary": ["entity.name.function.builtin"],
+					"variable.global": ["variable.other.global"],
+					"variable.local": ["variable.other.local"],
+					"variable.readonly": ["variable.other.constant"]
+				}
 			}
 		],
 		"configurationDefaults": {
