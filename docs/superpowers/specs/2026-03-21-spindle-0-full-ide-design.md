@@ -68,7 +68,7 @@ Remove `skipArgs: true` and add proper `parameters` definitions to `macros.json`
 
 **Structured-argument macros** (remove `skipArgs`, add `parameters`):
 - `goto`: passage name (string or expression)
-- `include`: widget name + optional arguments
+- `include`: passage name (string)
 - `link`, `button`: optional text + optional passage
 - `textbox`, `numberbox`, `textarea`: variable receiver + placeholder string
 - `checkbox`: variable receiver + label string
@@ -79,7 +79,7 @@ Remove `skipArgs: true` and add proper `parameters` definitions to `macros.json`
 - `widget`: name string + `@param` declarations
 
 **Custom-syntax macros** (keep `skipArgs: true` for now):
-- `for`: uses `@var of $collection` or `@var, @index of $collection` keyword syntax that doesn't fit the standard parameter model
+- `for`: uses `{for @item of $list}` or `{for @item, @index of $list}` keyword syntax that doesn't fit the standard parameter model. Note: the current macros.json description incorrectly shows `_item range collection` — this must also be corrected to use `@` sigil and `of` keyword to match actual Spindle syntax.
 
 **No-argument macros** (already correct with `parameters: []`):
 - `else`, `next`, `stop`, `default`, `do`, `back`, `forward`, `restart`, `passage`, `quicksave`, `quickload`, `saves`, `settings`, `story-title`
@@ -99,7 +99,9 @@ The parameter validator's `isAlwaysArgument()` function (parameters.ts line ~122
 
 ### Trigger Characters
 
-`{`, `$`, `_`, `@`, `[`, `.`, `"`
+`{`, `$`, `_`, `@`, `[`, `.`
+
+Note: `"` was considered as a trigger for passage name completion inside macros, but trigger characters in VSCode are not context-sensitive at the registration level — `"` would fire on every double-quote typed anywhere. Instead, passage name completion activates contextually when the provider detects the cursor is inside a `{goto "`, `{link "`, or `{button "` argument position, triggered by the space character.
 
 ### Completion Sources
 
@@ -115,8 +117,8 @@ The parameter validator's `isAlwaysArgument()` function (parameters.ts line ~122
 
 **Variable completion** (triggered by `$`, `_`, `@`):
 - `$` variables: from StoryVariables passage parsing (existing `parseStoryVariables()`)
-- `_` variables: scanned from current passage content
-- `@` variables: scanned from enclosing `{for}` or `{widget}` scope
+- `_` variables: scanned from current passage content via regex
+- `@` variables: resolved from enclosing scope using macro pairing data — find the nearest enclosing `{for}` or `{widget}` container macro via the `pair` property chain, then extract `@param`/`@var` names from that container's argument text (e.g., `{for @item, @index of $list}` yields `@item`, `@index`; `{widget "name" @p1 @p2}` yields `@p1`, `@p2`). This scope resolution logic is shared with InlayHintProvider.
 - Each item shows: scope sigil, inferred type from StoryVariables
 
 **Dot-path field completion** (triggered by `.` after a `$variable`):
@@ -127,9 +129,10 @@ The parameter validator's `isAlwaysArgument()` function (parameters.ts line ~122
 - Source: all passages in workspace (from existing `getWorkspacePassages()`)
 - Shows passage file location as detail
 
-**Widget name completion** (triggered inside `{include ` or at macro name position):
+**Widget name completion** (at macro name position for user-defined widgets):
 - Source: WidgetRegistry (see Section 8)
 - Shows parameter signature and defining passage
+- Note: `{include "passage"}` takes a passage name (not a widget name) and outputs that passage's content. Widget invocation uses the widget name directly as a macro: `{healthBar $health, 100}`.
 
 ### Configuration
 
@@ -153,7 +156,7 @@ Setting: `twee3LanguageTools.spindle-0.features.completions` (boolean, default: 
 - `{goto "passage"}` — target: passage
 - `{link "text" "passage"}` — target: passage (second argument)
 - `{button "text" "passage"}` — target: passage (second argument)
-- `{include widgetName}` — target: widget definition passage
+- `{include "passage"}` — target: passage (include outputs the contents of a passage by name, not by widget name)
 
 ### Behavior
 
@@ -233,6 +236,7 @@ Uses existing macro collection cache and passage data. Variable scanning uses re
 
 **Variables:**
 - Rename `$varName` → updates declaration in StoryVariables + all references (interpolations, macro arguments)
+- Note: StoryVariables uses a plain-text `$name = value` format (not `{set $name = value}`), parsed via regex `/^\$([A-Za-z_$][\w$]*)\s*=\s*(.*)$/` in `variables.ts`. The rename logic must handle this format specifically, in addition to `{$var}` interpolations and `$var` references in macro arguments.
 - Only `$` (story) variables are renameable (they have declarations); `_` and `@` are passage/block-scoped and renamed via find-replace
 - `prepareRename` validates cursor is on a `$variable`
 
@@ -270,7 +274,7 @@ interface WidgetDefinition {
 
 ### Scanning
 
-- At activation: scan all passages tagged `[widget]` across workspace
+- At activation: scan all passages tagged `[widget]` across workspace. Spindle requires the `widget` tag on passages containing widget definitions — widgets in untagged passages are not loaded by the engine at boot.
 - On file change: rescan affected files
 - On passage tag change: update registry
 - Parses `{widget "name" @p1 @p2}` to extract name and parameter list
@@ -296,15 +300,16 @@ interface WidgetDefinition {
 **Above passage headers** (`:: PassageName`):
 - Text: `N references` (count of all links/gotos pointing to this passage)
 - Command: triggers "Find All References" at the passage header
-- Special passages (StoryVariables, StoryInit, etc.) excluded
+- Only `StoryData` excluded (structural, not referenceable). All other special passages (StoryVariables, StoryInit, etc.) are included as they can be legitimately referenced.
 
 **Above widget definitions** (`{widget "name" ...}`):
 - Text: `N usages`
 - Command: triggers "Find All References" at the widget definition
 
-**Above variable declarations in StoryVariables** (`{set $varName = ...}`):
+**Above variable declarations in StoryVariables** (`$varName = value`):
 - Text: `N usages`
 - Command: triggers "Find All References" at the variable declaration
+- Note: StoryVariables uses plain-text `$name = value` format, not `{set}` macros
 
 ### Configuration
 
@@ -324,9 +329,10 @@ Setting: `twee3LanguageTools.spindle-0.features.codeLens` (boolean, default: tru
 - Source: WidgetRegistry parameter list
 
 **Variable type hints** (in StoryVariables passage):
-- After variable name in `{set $varName = value}`, show inferred type
+- After variable name in `$varName = value` declarations, show inferred type
 - Inference: `100` → `number`, `"text"` → `string`, `[]` → `array`, `{}` → `object`, `true`/`false` → `boolean`
-- Example: `{set $health = 100}` → hint shows `: number` after `$health`
+- Example: `$health = 100` → hint shows `: number` after `$health`
+- Note: StoryVariables uses plain-text format, not `{set}` macros
 
 ### Configuration
 
@@ -340,13 +346,11 @@ Setting: `twee3LanguageTools.spindle-0.features.inlayHints` (boolean, default: t
 
 ### New Token Types and Modifiers
 
-Registered via `DocumentSemanticTokensProvider` for `twee3-spindle-0`:
-
 | Token Type | Modifier | Applied To |
 |-----------|----------|------------|
-| `macro` | `defaultLibrary` | Built-in macro names (`if`, `set`, etc.) |
-| `macro` | (none) | User-defined macro names |
-| `macro` | `declaration` | Widget definition names |
+| `function` | `defaultLibrary` | Built-in macro names (`if`, `set`, etc.) |
+| `function` | (none) | User-defined macro names |
+| `function` | `declaration` | Widget definition names |
 | `variable` | `global` | `$` story variables |
 | `variable` | `local` | `_` temporary variables |
 | `variable` | `readonly` | `@` local/loop variables |
@@ -354,18 +358,31 @@ Registered via `DocumentSemanticTokensProvider` for `twee3-spindle-0`:
 | `keyword` | (none) | Syntactic sugar: `to`, `is`, `and`, `or`, `not`, etc. |
 | `parameter` | (none) | Widget `@param` declarations |
 
+Note: `function` is used instead of a custom `macro` token type because `function` is a standard `SemanticTokenTypes` entry that all themes already color. Macros are semantically similar to function calls.
+
 ### Integration
 
-- Extends the existing `DocumentSemanticTokensProvider` in `parse-text.ts` with a Spindle-0 specific handler
-- Runs after passage-level tokens, adding content-level tokens within passage bodies
-- Uses macro collection cache and variable scanning for token classification
+Register a **separate `DocumentSemanticTokensProvider`** with document selector `{ language: "twee3-spindle-0" }`. This shadows the generic passage-level provider for Spindle files. The Spindle-specific provider must:
+
+1. Duplicate the passage-level tokens (startToken, passageName, passageTags, passageMeta, special) from the shared provider
+2. Add content-level tokens (macros, variables, keywords, etc.) within passage bodies
+
+This approach avoids modifying the shared `parse-text.ts` provider, keeping changes isolated to `src/spindle-0/semantic-tokens.ts`. The new provider defines its own `SemanticTokensLegend` that includes both the existing passage-level token types and the new content-level types.
 
 ### Theme Support
 
 Default semantic token color mappings added to `package.json`:
 ```json
 "semanticTokenScopes": [
-  { "scopes": { "variable.global": ["variable.other.global"], "variable.local": ["variable.other.local"], "variable.readonly": ["variable.other.constant"] } }
+  {
+    "language": "twee3-spindle-0",
+    "scopes": {
+      "function.defaultLibrary": ["entity.name.function.builtin"],
+      "variable.global": ["variable.other.global"],
+      "variable.local": ["variable.other.local"],
+      "variable.readonly": ["variable.other.constant"]
+    }
+  }
 ]
 ```
 
@@ -399,17 +416,19 @@ Setting: `twee3LanguageTools.spindle-0.warning.brokenPassageLink` (boolean, defa
 
 **File:** `defs/spindle-0/grammar.json`
 
-### Changes
+### What Already Exists
 
-Add nested patterns inside the `sp-macro` repository entry to sub-scope macro arguments:
+The grammar already includes `#sp-variables` (matching `$`, `_`, `@` variables with dot notation), `#sp-syntactic-sugar` (matching `to`, `is`, `and`, `or`, etc.), and the `sp-macro` pattern already nests these via its `patterns` array. The grammar also embeds `source.js` for expression highlighting.
 
-- **Variables** inside arguments: `$var`, `_var`, `@var` → `variable.other.spindle`
-- **String literals** inside arguments: `"text"`, `'text'` → `string.quoted`
-- **Numbers** inside arguments: `42`, `3.14` → `constant.numeric`
-- **Syntactic sugar** inside arguments: `to`, `is`, `and`, `or` → `keyword.operator`
-- **Boolean/null** inside arguments: `true`, `false`, `null` → `constant.language`
+### Remaining Changes
 
-This provides baseline syntax coloring for macro arguments even before semantic tokens load.
+Review and verify that the existing nested patterns cover all argument contexts correctly. The main additions needed:
+
+- **Boolean/null literals** inside arguments: `true`, `false`, `null`, `undefined` → `constant.language` (currently may only be covered by the `source.js` embedding, not as explicit Spindle patterns)
+- **Numeric literals** inside arguments: verify coverage via `source.js` or add explicit `constant.numeric` patterns
+- **Verify `source.js` embedding** works correctly within macro argument capture groups — the existing grammar embeds JS but the capture group boundaries may not align perfectly with all argument syntaxes
+
+This is primarily a verification and gap-filling pass, not a rewrite.
 
 ---
 
@@ -435,11 +454,11 @@ Setting: `twee3LanguageTools.spindle-0.warning.widgetArgumentCount` (boolean, de
 
 | Setting | Type | Default | Purpose |
 |---------|------|---------|---------|
-| `spindle-0.features.codeLens` | boolean | true | Reference/usage counts above passages and widgets |
-| `spindle-0.features.inlayHints` | boolean | true | Widget param names and type hints inline |
-| `spindle-0.features.completions` | boolean | true | Autocomplete for macros, variables, passages |
-| `spindle-0.warning.brokenPassageLink` | boolean | true | Warn on links to non-existent passages |
-| `spindle-0.warning.widgetArgumentCount` | boolean | true | Warn on wrong number of widget arguments |
+| `twee3LanguageTools.spindle-0.features.codeLens` | boolean | true | Reference/usage counts above passages and widgets |
+| `twee3LanguageTools.spindle-0.features.inlayHints` | boolean | true | Widget param names and type hints inline |
+| `twee3LanguageTools.spindle-0.features.completions` | boolean | true | Autocomplete for macros, variables, passages |
+| `twee3LanguageTools.spindle-0.warning.brokenPassageLink` | boolean | true | Warn on links to non-existent passages |
+| `twee3LanguageTools.spindle-0.warning.widgetArgumentCount` | boolean | true | Warn on wrong number of widget arguments |
 
 ---
 
@@ -469,11 +488,13 @@ Setting: `twee3LanguageTools.spindle-0.warning.widgetArgumentCount` (boolean, de
 | `defs/spindle-0/grammar.json` | Add nested argument scopes |
 | `package.json` | Add 5 new settings |
 
-### Files NOT Changed
+### Files Expected to Remain Unchanged
 
-- No changes to shared/common code (passage.ts, parse-text.ts, folding, story-map)
-- No changes to other format implementations (sugarcube-2, harlowe-3, chapbook)
+- Shared/common code (passage.ts, parse-text.ts, folding, story-map) — no changes anticipated, though implementation may reveal needs for minor utility additions
+- Other format implementations (sugarcube-2, harlowe-3, chapbook) — no changes
 - No new dependencies
+
+Note: the semantic tokens provider for Spindle-0 is registered separately with `{ language: "twee3-spindle-0" }`, shadowing the shared provider. This avoids modifying `parse-text.ts` but requires duplicating the passage-level token logic. Providers consuming macro definitions benefit from the existing `configFileWatcher` in `configuration.ts` without additional wiring. Caching providers (WidgetRegistry) define their own invalidation via file change events.
 
 ---
 
