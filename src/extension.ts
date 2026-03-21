@@ -33,6 +33,7 @@ import { SpindleSignatureHelpProvider } from './spindle-0/signature';
 import { SpindleReferenceProvider } from './spindle-0/references';
 import { SpindleRenameProvider } from './spindle-0/rename';
 import { SpindleCodeLensProvider } from './spindle-0/codelens';
+import { SpindleInlayHintsProvider } from './spindle-0/inlay-hints';
 import { packer } from './story-map/packer';
 
 import { passageCounter } from './status-bar';
@@ -592,6 +593,11 @@ export async function activate(ctx: vscode.ExtensionContext) {
 		vscode.languages.registerCodeLensProvider(
 			{ language: spindle0Language.LanguageID },
 			new SpindleCodeLensProvider(ctx)
+		)
+		,
+		vscode.languages.registerInlayHintsProvider(
+			{ language: spindle0Language.LanguageID },
+			new SpindleInlayHintsProvider(ctx)
 		)
 		,
 		vscode.commands.registerCommand("twee3LanguageTools.passageCounter.clickCheck", sbStoryMapConfirmationDialog)
