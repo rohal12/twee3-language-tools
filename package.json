@@ -11,7 +11,7 @@
 	"name": "twee3-language-tools",
 	"displayName": "Twee 3 Language Tools",
 	"description": "Syntax highlighting and programmatic language tools for Twee 3.",
-	"version": "0.33.0",
+	"version": "0.33.1",
 	"author": "Cyrus Firheir",
 	"publisher": "cyrusfirheir",
 	"icon": "res/icon.png",
@@ -192,10 +192,18 @@
 			{
 				"language": "twee3-spindle-0",
 				"scopes": {
-					"function.defaultLibrary": ["entity.name.function.builtin"],
-					"variable.global": ["variable.other.global"],
-					"variable.local": ["variable.other.local"],
-					"variable.readonly": ["variable.other.constant"]
+					"function.defaultLibrary": [
+						"entity.name.function.builtin"
+					],
+					"variable.global": [
+						"variable.other.global"
+					],
+					"variable.local": [
+						"variable.other.local"
+					],
+					"variable.readonly": [
+						"variable.other.constant"
+					]
 				}
 			}
 		],
@@ -410,66 +418,6 @@
 					"type": "boolean",
 					"default": false,
 					"markdownDescription": "Disable prompt for opening Story Map by clicking the passage counter in the status bar?"
-				},
-				"twee3LanguageTools.spindle-0.definedMacroDecorations": {
-					"type": "boolean",
-					"default": false,
-					"markdownDescription": "If a macro has a decoration defined for it, it will be displayed when seen in a file."
-				},
-				"twee3LanguageTools.spindle-0.features.macroTagMatching": {
-					"type": "boolean",
-					"default": true,
-					"markdownDescription": "Highlight opening and closing tags of container macros?"
-				},
-				"twee3LanguageTools.spindle-0.warning.undefinedMacro": {
-					"type": "boolean",
-					"default": true,
-					"markdownDescription": "Warn about macros/widgets which were not found in definitions (`*.twee-config.yaml` or `*.twee-config.json` files) or the core Spindle macro library?"
-				},
-				"twee3LanguageTools.spindle-0.warning.undeclaredVariable": {
-					"type": "boolean",
-					"default": true,
-					"markdownDescription": "Warn when a `\\$variable` is used but not declared in the `StoryVariables` passage? Only active when a `StoryVariables` passage exists."
-				},
-				"twee3LanguageTools.spindle-0.error.childrenValidation": {
-					"type": "boolean",
-					"default": true,
-					"markdownDescription": "Provides errors/warnings about issues with the children of a macro."
-				},
-				"twee3LanguageTools.spindle-0.error.argumentParsing": {
-					"type": "boolean",
-					"default": true,
-					"markdownDescription": "Provide errors about invalid argument syntax being passed into macros?"
-				},
-				"twee3LanguageTools.spindle-0.error.parameterValidation": {
-					"type": "boolean",
-					"default": true,
-					"markdownDescription": "Provide errors about invalid parameter types being passed into macros? Requires `argumentParsing` to be on."
-				},
-				"twee3LanguageTools.spindle-0.features.codeLens": {
-					"type": "boolean",
-					"default": true,
-					"description": "Show reference and usage counts above passages, widgets, and variables."
-				},
-				"twee3LanguageTools.spindle-0.features.inlayHints": {
-					"type": "boolean",
-					"default": true,
-					"description": "Show widget parameter names and variable type hints inline."
-				},
-				"twee3LanguageTools.spindle-0.features.completions": {
-					"type": "boolean",
-					"default": true,
-					"description": "Enable autocomplete for macros, variables, passages, and widgets."
-				},
-				"twee3LanguageTools.spindle-0.warning.brokenPassageLink": {
-					"type": "boolean",
-					"default": true,
-					"description": "Warn when passage links reference non-existent passages."
-				},
-				"twee3LanguageTools.spindle-0.warning.widgetArgumentCount": {
-					"type": "boolean",
-					"default": true,
-					"description": "Warn when widget invocations have wrong number of arguments."
 				}
 			}
 		},
@@ -589,31 +537,6 @@
 			{
 				"command": "twee3LanguageTools.toggleBold",
 				"title": "Toggles boldness wherever the cursor is"
-			},
-			{
-				"command": "twee3LanguageTools.sp0.clearArgumentCache",
-				"title": "Spindle: Clear Argument Cache",
-				"category": "Twee3 Language Tools"
-			},
-			{
-				"command": "twee3LanguageTools.sp0.addAllUnrecognizedMacros",
-				"title": "Spindle: Add All Unrecognized Macros to Definition File",
-				"category": "Twee3 Language Tools"
-			},
-			{
-				"command": "twee3LanguageTools.sp0.addAllUnrecognizedMacrosInFile",
-				"title": "Spindle: Add All Unrecognized Macros in this file to Definition File",
-				"category": "Twee3 Language Tools"
-			},
-			{
-				"command": "twee3LanguageTools.sp0.createStoryVariables",
-				"title": "Spindle: Create StoryVariables Passage",
-				"category": "Twee3 Language Tools"
-			},
-			{
-				"command": "twee3LanguageTools.sp0.declareVariable",
-				"title": "Spindle: Declare Variable in StoryVariables",
-				"category": "Twee3 Language Tools"
 			}
 		],
 		"menus": {
@@ -735,6 +658,8 @@
 		"vue-template-compiler": "^2.7.16",
 		"webpack": "^5.94.0",
 		"webpack-cli": "^5.1.4",
-		"yaml": "^2.5.1"
+		"yaml": "^2.5.1",
+		"vscode-languageclient": "^9.0.1",
+		"@rohal12/spindle-lsp": "^0.1.0"
 	}
 }

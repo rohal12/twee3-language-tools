@@ -22,18 +22,7 @@ import * as sugarcube2CodeActions from './sugarcube-2/code-actions';
 import { ExtractPassage, extractPassageCommand } from './extract-passage';
 import * as sugarcube2Macros from './sugarcube-2/macros';
 
-import * as spindle0Language from './spindle-0/configuration';
-import * as spindle0CodeActions from './spindle-0/code-actions';
-import * as spindle0Macros from './spindle-0/macros';
-import * as spindle0Widgets from './spindle-0/widgets';
-import { SpindleCompletionProvider } from './spindle-0/completions';
-import { SpindleLinkProvider } from './spindle-0/links';
-import { SpindleSemanticTokensProvider, spindleLegend } from './spindle-0/semantic-tokens';
-import { SpindleSignatureHelpProvider } from './spindle-0/signature';
-import { SpindleReferenceProvider } from './spindle-0/references';
-import { SpindleRenameProvider } from './spindle-0/rename';
-import { SpindleCodeLensProvider } from './spindle-0/codelens';
-import { SpindleInlayHintsProvider } from './spindle-0/inlay-hints';
+import { startSpindleLsp } from './spindle-0-client';
 import { packer } from './story-map/packer';
 
 import { passageCounter } from './status-bar';
@@ -146,7 +135,6 @@ export async function activate(ctx: vscode.ExtensionContext) {
 				log.info(`[Startup] Updating passage store with ${passages.length} passage(s) from ${passageArr.filter(f => f.length).length} file(s)`);
 				return ctx.workspaceState.update("passages", passages);
 			}).then(() => {
-				spindle0Widgets.scanWidgets(ctx);
 				passageCounter(ctx, sbPassageCounter);
 				if (vscode.workspace.getConfiguration("twee3LanguageTools.passage").get("list")) passageListProvider.refresh();
 				return tweeProjectConfig(ctx);
@@ -203,12 +191,6 @@ export async function activate(ctx: vscode.ExtensionContext) {
 		mapShowCommand, mapStopCommand, sbPassageCounter,
 		vscode.languages.registerDocumentSemanticTokensProvider(documentSelector, new DocumentSemanticTokensProvider(ctx), legend)
 		,
-		vscode.languages.registerDocumentSemanticTokensProvider(
-			{ language: spindle0Language.LanguageID },
-			new SpindleSemanticTokensProvider(ctx),
-			spindleLegend
-		)
-		,
 		vscode.languages.registerDocumentSymbolProvider(documentSelector, new PassageSymbolProvider(ctx))
 		,
 		vscode.languages.registerWorkspaceSymbolProvider(new WorkspacePassageSymbolProvider(ctx))
@@ -217,7 +199,6 @@ export async function activate(ctx: vscode.ExtensionContext) {
 			provideHover(document: vscode.TextDocument, position: vscode.Position, token: vscode.CancellationToken): vscode.ProviderResult<vscode.Hover> {
 				switch (document.languageId) {
 					case sugarcube2Language.LanguageID: return sugarcube2Macros.hover(document, position, token);
-					case spindle0Language.LanguageID: return spindle0Macros.hover(document, position, token);
 					default: return null;
 				}
 			}
@@ -225,8 +206,7 @@ export async function activate(ctx: vscode.ExtensionContext) {
 		,
 		vscode.languages.registerDefinitionProvider(documentSelector, {
 			provideDefinition(document: vscode.TextDocument, position: vscode.Position, token: vscode.CancellationToken): vscode.ProviderResult<vscode.Definition|vscode.LocationLink[]> {
-				if (document.languageId === spindle0Language.LanguageID) return spindle0Macros.definition(ctx, document, position, token);
-					return sugarcube2Macros.definition(ctx, document, position, token);
+				return sugarcube2Macros.definition(ctx, document, position, token);
 			},
 		})
 		,
@@ -260,30 +240,6 @@ export async function activate(ctx: vscode.ExtensionContext) {
 					}
 				});
 				e.textEditor.setDecorations(sugarcube2Macros.macroTagMatchingDecor, r);
-			}
-			if (e.textEditor.document.languageId === spindle0Language.LanguageID && vscode.workspace.getConfiguration("twee3LanguageTools.spindle-0.features").get("macroTagMatching")) {
-				let collected = await spindle0Macros.collectCache.get(e.textEditor.document);
-				let r: vscode.Range[] = [];
-				e.selections.forEach(sel => {
-					let pos = sel.active;
-					let target = collected.macros
-						.filter(el => el.open && el.id !== el.pair).reverse()
-						.find(el => (new vscode.Range(el.range.start, collected.macros[el.pair].range.end)).contains(pos));
-					if (target) {
-						r.push(
-							new vscode.Range(
-								target.range.start,
-								target.range.start.translate(0, "{".length + target.name.length)
-							),
-							new vscode.Range(
-								target.range.end.translate(0, -1 * "}".length),
-								target.range.end
-							),
-							collected.macros[target.pair].range
-						);
-					}
-				});
-				e.textEditor.setDecorations(spindle0Macros.macroTagMatchingDecor, r);
 			}
 		})
 		,
@@ -339,12 +295,6 @@ export async function activate(ctx: vscode.ExtensionContext) {
 			if (e.affectsConfiguration("twee3LanguageTools.sugarcube-2.definedMacroDecorations")) {
 				updateTextEditorDecorations(ctx);
 			}
-			if (e.affectsConfiguration("twee3LanguageTools.spindle-0.error.parameterValidation")) {
-				spindle0Macros.argumentCache.clear();
-			}
-			if (e.affectsConfiguration("twee3LanguageTools.spindle-0.definedMacroDecorations")) {
-				updateTextEditorDecorations(ctx);
-			}
 			if (e.affectsConfiguration("twee3LanguageTools.parseText")) {
 				debouncedParseTextAndDiagnostics = createDebouncedParseTextAndDiagnostics();
 			}
@@ -355,13 +305,12 @@ export async function activate(ctx: vscode.ExtensionContext) {
 		})
 		,
 		vscode.workspace.onDidDeleteFiles(e => {
-			e.files.forEach(file => { sugarcube2Macros.collectCache.clearFilename(file.fsPath); spindle0Macros.collectCache.clearFilename(file.fsPath); });
+			e.files.forEach(file => { sugarcube2Macros.collectCache.clearFilename(file.fsPath); });
 
 			const removedFilePaths = e.files.map((file) => file.path);
 			const oldPassages: Passage[] = getWorkspacePassages(ctx);
 			const newPassages: Passage[] = oldPassages.filter((passage) => !removedFilePaths.includes(passage.origin.full));
 			ctx.workspaceState.update("passages", newPassages).then(() => {
-				spindle0Widgets.scanWidgets(ctx);
 				if (storyMap.client) sendPassageDataToClient(ctx, storyMap.client);
 				if (vscode.workspace.getConfiguration("twee3LanguageTools.passage").get("list")) passageListProvider.refresh();
 			});
@@ -373,7 +322,6 @@ export async function activate(ctx: vscode.ExtensionContext) {
 				await changeStoryFormat(doc);
 
 				sugarcube2Macros.collectCache.clearFilename(file.oldUri.fsPath);
-				spindle0Macros.collectCache.clearFilename(file.oldUri.fsPath);
 
 				let passages: Passage[] = getWorkspacePassages(ctx);
 				passages.forEach(el => {
@@ -384,7 +332,6 @@ export async function activate(ctx: vscode.ExtensionContext) {
 					}
 				});
 				await ctx.workspaceState.update("passages", passages);
-				spindle0Widgets.scanWidgets(ctx);
 				if (vscode.workspace.getConfiguration("twee3LanguageTools.passage").get("list")) passageListProvider.refresh();
 				if (storyMap.client) sendPassageDataToClient(ctx, storyMap.client);
 			}
@@ -395,7 +342,6 @@ export async function activate(ctx: vscode.ExtensionContext) {
 
 			log.trace(`[Document saved] Parsing text: "${document.uri.path}"`);
 			await parseText(ctx, document);
-			spindle0Widgets.scanWidgets(ctx);
 			passageCounter(ctx, sbPassageCounter);
 			wordCounter(ctx, sbWordCounter);
 
@@ -469,31 +415,6 @@ export async function activate(ctx: vscode.ExtensionContext) {
 			}
 		})
 		,
-		vscode.commands.registerCommand("twee3LanguageTools.sp0.defineMacro", spindle0CodeActions.unrecognizedMacroFixCommand)
-		,
-		vscode.commands.registerCommand("twee3LanguageTools.sp0.clearArgumentCache", () => {
-			spindle0Macros.argumentCache.clear();
-		})
-		,
-		vscode.commands.registerCommand("twee3LanguageTools.sp0.addAllUnrecognizedMacros", () => {
-			spindle0CodeActions.addAllUnrecognizedMacros();
-		})
-		,
-		vscode.commands.registerCommand("twee3LanguageTools.sp0.addAllUnrecognizedMacrosInFile", async() => {
-			let editor = vscode.window.activeTextEditor;
-			if (editor) {
-				await spindle0CodeActions.addAllUnrecognizedMacrosInCurrentFile(editor.document);
-			}
-		})
-		,
-		vscode.commands.registerCommand("twee3LanguageTools.sp0.createStoryVariables", (fileUri?: vscode.Uri) => {
-			spindle0CodeActions.createStoryVariablesCommand(ctx, fileUri);
-		})
-		,
-		vscode.commands.registerCommand("twee3LanguageTools.sp0.declareVariable", (varName: string) => {
-			spindle0CodeActions.declareVariableCommand(ctx, varName);
-		})
-		,
 		vscode.commands.registerCommand("twee3LanguageTools.extractPassage", (passage) => extractPassageCommand(ctx, passage))
 		,
 		vscode.commands.registerTextEditorCommand("twee3LanguageTools.storyMap.focusPassage", (editor) => focusPassage(ctx, storyMap, editor))
@@ -527,7 +448,7 @@ export async function activate(ctx: vscode.ExtensionContext) {
 				formatting.styleByWrapping(editor, "//");
 			} else if (languageId === "twee3-harlowe-3") {
 				formatting.styleByWrapping(editor, "*");
-			} else if (languageId === spindle0Language.LanguageID) {
+			} else if (languageId === "twee3-spindle-0") {
 				formatting.styleByWrapping(editor, "*");
 			}
 		})
@@ -538,7 +459,7 @@ export async function activate(ctx: vscode.ExtensionContext) {
 				formatting.styleByWrapping(editor, "''");
 			}  else if (languageId === "twee3-harlowe-3") {
 				formatting.styleByWrapping(editor, "**");
-			} else if (languageId === spindle0Language.LanguageID) {
+			} else if (languageId === "twee3-spindle-0") {
 				formatting.styleByWrapping(editor, "**");
 			}
 		})
@@ -551,54 +472,9 @@ export async function activate(ctx: vscode.ExtensionContext) {
 			providedCodeActionKinds: sugarcube2CodeActions.Unrecognized.providedCodeActionKinds
 		})
 		,
-		vscode.languages.registerCodeActionsProvider(spindle0Language.LanguageID, new spindle0CodeActions.Unrecognized(), {
-			providedCodeActionKinds: spindle0CodeActions.Unrecognized.providedCodeActionKinds
-		})
-		,
-		vscode.languages.registerCodeActionsProvider(spindle0Language.LanguageID, new spindle0CodeActions.UndeclaredVariable(), {
-			providedCodeActionKinds: spindle0CodeActions.UndeclaredVariable.providedCodeActionKinds
-		})
-		,
 		vscode.languages.registerCodeActionsProvider(documentSelector, new ExtractPassage(ctx), {
 			providedCodeActionKinds: ExtractPassage.providedCodeActionKinds
 		})
-		,
-		vscode.languages.registerCompletionItemProvider(
-			{ language: spindle0Language.LanguageID },
-			new SpindleCompletionProvider(ctx),
-			'{', '$', '_', '@', '[', '.'
-		)
-		,
-		vscode.languages.registerDocumentLinkProvider(
-			{ language: spindle0Language.LanguageID },
-			new SpindleLinkProvider(ctx)
-		)
-		,
-		vscode.languages.registerSignatureHelpProvider(
-			{ language: spindle0Language.LanguageID },
-			new SpindleSignatureHelpProvider(),
-			' ', ','
-		)
-		,
-		vscode.languages.registerReferenceProvider(
-			{ language: spindle0Language.LanguageID },
-			new SpindleReferenceProvider(ctx)
-		)
-		,
-		vscode.languages.registerRenameProvider(
-			{ language: spindle0Language.LanguageID },
-			new SpindleRenameProvider(ctx)
-		)
-		,
-		vscode.languages.registerCodeLensProvider(
-			{ language: spindle0Language.LanguageID },
-			new SpindleCodeLensProvider(ctx)
-		)
-		,
-		vscode.languages.registerInlayHintsProvider(
-			{ language: spindle0Language.LanguageID },
-			new SpindleInlayHintsProvider(ctx)
-		)
 		,
 		vscode.commands.registerCommand("twee3LanguageTools.passageCounter.clickCheck", sbStoryMapConfirmationDialog)
 	);
@@ -607,4 +483,6 @@ export async function activate(ctx: vscode.ExtensionContext) {
 	updateTextEditorDecorations(ctx);
 
 	activateFolding(ctx);
+
+	startSpindleLsp(ctx);
 };

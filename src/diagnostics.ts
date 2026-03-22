@@ -1,9 +1,6 @@
 import * as vscode from 'vscode';
 import { diagnostics as sc2 } from './sugarcube-2/macros';
 import { LanguageID as SC2LanguageID } from './sugarcube-2/configuration';
-import { diagnostics as sp0 } from './spindle-0/macros';
-import { variableDiagnostics as sp0Variables } from './spindle-0/variables';
-import { LanguageID as SP0LanguageID } from './spindle-0/configuration';
 import { getWorkspacePassages, Passage } from './passage';
 
 export const updateDiagnostics = async function (ctx: vscode.ExtensionContext, document: vscode.TextDocument, collection: vscode.DiagnosticCollection) {
@@ -39,9 +36,7 @@ export const updateDiagnostics = async function (ctx: vscode.ExtensionContext, d
 			}
 			return diags;
 		}).concat(
-			document.languageId === SC2LanguageID ? sc2(ctx, document) : [],
-			document.languageId === SP0LanguageID ? sp0(ctx, document) : [],
-			document.languageId === SP0LanguageID ? sp0Variables(ctx, document) : []
+			document.languageId === SC2LanguageID ? sc2(ctx, document) : []
 		)
 	)).flat(2);
 

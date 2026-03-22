@@ -2,8 +2,6 @@ import * as vscode from "vscode";
 import { getWorkspacePassages, Passage, PassageListProvider } from "./passage";
 import * as sugarcube2Macros from "./sugarcube-2/macros";
 import * as sugarcube2Language from "./sugarcube-2/configuration";
-import * as spindle0Macros from "./spindle-0/macros";
-import * as spindle0Language from "./spindle-0/configuration";
 
 interface IParsedToken {
 	line: number;
@@ -121,7 +119,7 @@ export async function parseRawText(context: vscode.ExtensionContext, document: R
 			const specialPassages = ["StoryTitle", "StoryData", "Start"];
 			
 			if (document.languageId === sugarcube2Language.LanguageID) specialPassages.push("PassageDone", "PassageFooter", "PassageHeader", "PassageReady", "Start", "StoryAuthor", "StoryBanner", "StoryCaption", "StoryDisplayTitle", "StoryInit", "StoryInterface", "StoryMenu", "StorySettings", "StoryShare", "StorySubtitle", "StoryTitle");
-			if (document.languageId === spindle0Language.LanguageID) specialPassages.push("StoryInit", "StoryVariables", "StoryInterface", "StoryScript", "SaveTitle");
+			if (document.languageId === "twee3-spindle-0") specialPassages.push("StoryInit", "StoryVariables", "StoryInterface", "StoryScript", "SaveTitle");
 
 			const specialName = specialPassages.includes(passageName);
 			
@@ -209,7 +207,7 @@ export async function parseRawText(context: vscode.ExtensionContext, document: R
 				macroCount: countMacro(passageText),
 			});
 		}
-		else if (document.languageId === spindle0Language.LanguageID) {
+		else if (document.languageId === "twee3-spindle-0") {
 			Object.assign(newPassage.meta, {
 				wordCount: countWordsSpindle(passageText),
 			});
@@ -224,7 +222,6 @@ export async function parseRawText(context: vscode.ExtensionContext, document: R
 	if (!passageStore) {
 		await context.workspaceState.update("passages", passages.concat(newPassages));
 		if (document.languageId === sugarcube2Language.LanguageID) sugarcube2Macros.argumentCache.clearMacrosUsingPassage();
-		if (document.languageId === spindle0Language.LanguageID) spindle0Macros.argumentCache.clearMacrosUsingPassage();
 	}
 	else if (passageStore instanceof Array)
 		passageStore.push(newPassages);
