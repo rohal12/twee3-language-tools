@@ -16,8 +16,8 @@ Distributed as an npm package: `npm install -g @rohal12/spindle-lsp`, invoked as
 - **TypeScript** — uses `vscode-languageserver` npm package (editor-agnostic despite the name).
 - **Plugin architecture** — each LSP feature is a self-contained plugin that registers itself. Plugins can be enabled/disabled via initialization options.
 - **Core library has zero LSP dependency** — both the LSP server and CLI are thin adapters over the same core.
-- **Macro registry powered by `@rohal12/spindle/tooling`** (Spindle v0.34.0) — no separate `macros.json`. Spindle is the single source of truth for built-in macro metadata.
-- **Full feature parity** with the existing VS Code extension's Spindle-0 support.
+- **Macro registry powered by `@rohal12/spindle/tooling`** (Spindle v0.34.0) — Spindle provides structural metadata (name, block, subMacros, flags). The LSP supplements this with `macro-supplements.json` for descriptions, parameter schemas, and children/parents constraints until upstream populates these fields.
+- **Full feature parity** with the existing VS Code extension's Spindle-0 support. The existing `parameters.ts` (variant-based parameter language) and `macros.json` (children/parents model) from twee3-language-tools serve as the authoritative reference for validation logic.
 
 ## Architecture
 
@@ -127,12 +127,43 @@ The shared data layer all plugins read from. Pure TypeScript, no LSP dependency.
 
 **MacroRegistry** — Four-tier macro lookup, powered by `@rohal12/spindle/tooling`.
 
-1. **Built-in macros** — `getMacroRegistry()` from `@rohal12/spindle/tooling` returns all Spindle builtins pre-loaded from build-time `macro-registry.json`. Full `MacroMetadata`: name, block, subMacros, feature flags, description, parameters.
-2. **JS/TS-defined macros** — `macro-discovery.ts` scans all `.js`, `.ts`, `.tsx` files for `Story.defineMacro({...})` calls, extracts the config object literal, and feeds it into the tooling `defineMacro()` shim.
-3. **StoryInit macros** — Same scan applied to `{do}...{/do}` blocks in `StoryInit` passages.
-4. **Config fallback** — `spindle.config.yaml` for macros that can't be discovered statically (e.g. external script-loaded macros). Optional, rarely needed.
+1. **Built-in macros** — `getMacroRegistry()` from `@rohal12/spindle/tooling` returns all Spindle builtins pre-loaded from build-time `macro-registry.json`. Provides structural metadata: name, block, subMacros, feature flags (storeVar, interpolate, merged), source.
+2. **Supplementary metadata** — `macro-supplements.json` shipped with the LSP provides descriptions, parameter schemas (variant-based, ported from the existing extension's `parameters.ts`), and children/parents constraints (ported from the existing `macros.json`). Merged on top of Spindle tooling data at startup. As upstream Spindle populates `description` and `parameters` fields, supplements can be retired per-macro.
+3. **JS/TS-defined macros** — `macro-discovery.ts` scans all `.js`, `.ts`, `.tsx` files for `Story.defineMacro({...})` calls, extracts the config object literal, and feeds it into the tooling `defineMacro()` shim. When extraction fails (complex expressions, computed values), emits a diagnostic suggesting the config file fallback.
+4. **StoryInit macros** — Same scan applied to `{do}...{/do}` blocks in `:: StoryInit` passages.
+5. **Config fallback** — `spindle.config.yaml` for macros that can't be discovered statically (e.g. external script-loaded macros, or JS macros too complex for static extraction).
 
-Each macro carries: name, block flag, subMacros, storeVar, interpolate, merged, source (`builtin` | `user`), description, parameters.
+Each macro carries: name, block flag, subMacros, storeVar, interpolate, merged, source (`builtin` | `user`), description, parameters, children (with min/max constraints), parents, skipValidation flag.
+
+### Merged Macro Model
+
+The final `MacroInfo` type used by plugins combines Spindle tooling metadata with LSP supplements:
+
+```typescript
+interface MacroInfo {
+  // From @rohal12/spindle/tooling
+  name: string;
+  block: boolean;
+  subMacros: string[];
+  storeVar?: boolean;
+  interpolate?: boolean;
+  merged?: boolean;
+  source: 'builtin' | 'user';
+
+  // From macro-supplements.json (or upstream when populated)
+  description?: string;
+  parameters?: string;          // Variant-based parameter language (e.g. "receiver &+ text")
+  children?: ChildConstraint[];
+  parents?: string[];
+  skipValidation?: boolean;     // For macros with non-standard arg syntax (e.g. {for})
+}
+
+interface ChildConstraint {
+  name: string;
+  min?: number;
+  max?: number;
+}
+```
 
 **VariableTracker** — Scans and indexes all three variable types.
 - `$global` declarations from `StoryVariables` passage (with dot-notation fields)
@@ -160,17 +191,28 @@ File change
               → Plugins react (diagnostics recompute, etc.)
 ```
 
+### Update Strategy
+
+- **Debouncing** — Document changes are debounced (200ms default) before triggering the rebuild cascade. Rapid typing produces only one rebuild per pause.
+- **Cancellation** — If a new change arrives while a rebuild is in progress, the in-progress rebuild is cancelled and a new one starts from the latest state.
+- **Partial rebuilds** — `PassageIndex` only re-parses the changed document, not the entire workspace. Cross-file indices (link graph, duplicate detection) are updated incrementally.
+- **Versioning** — Each document carries a version counter. Cached results (macro collection, argument parse) are keyed by document version and invalidated on change.
+
 ## Parsing Layer
 
 Pure TypeScript, no LSP dependency. Sits between raw text and the workspace model.
 
 ### Macro Parser
 
-Regex-based macro extraction producing `MacroNode` with:
+Regex-based macro extraction. Before macro parsing, a pre-processing step replaces variable interpolation syntax (`{$var}`, `{_var}`, `{@var}`) with placeholder text to prevent them from being parsed as macro calls.
+
+Produces `MacroNode` with:
 - Name, CSS prefix (`{.class#id macroName ...}`), position (line/col/offset)
 - Opening/closing pair linkage (index-based)
 - Raw argument string
 - Container children (nested macros between open/close)
+
+CSS prefix support: macros can have CSS class/ID selectors prepended (e.g. `{.danger#alert button "Reset"}`). The parser extracts these into a `cssPrefix` field and strips them from the macro name. This affects completions (suggest after `{.class `), semantic tokens (colorize selectors), and diagnostics (validate the macro name without prefix).
 
 ### Argument Lexer
 
@@ -182,17 +224,14 @@ Tokenizes raw argument strings into typed tokens:
 
 ### Parameter Validator
 
-Matches lexed arguments against the macro's parameter schema:
+Matches lexed arguments against the macro's parameter schema. Uses a **variant-based parameter language** ported from the existing extension's `parameters.ts` (1,337 lines). This system supports:
 
-```typescript
-interface ParameterDef {
-  name: string;
-  required?: boolean;
-  description?: string;
-}
-```
+- **Parameter variants** — macros can have multiple valid signatures (overloaded). The validator tries each variant and reports an error only if none match.
+- **Type markers** — `&` (required), `|` (optional), `+` (additional), `...` (variadic). Example: `"receiver &+ text"` means a required receiver followed by one or more required text args.
+- **Type checking** — tokens from the argument lexer are matched against expected types: string, number, boolean, variable, expression, passage, link.
+- **`skipValidation` flag** — macros with non-standard argument syntax (e.g. `{for @item of $list}`) skip parameter validation entirely.
 
-Produces diagnostics for: wrong type, missing required, too many args, too few args.
+Produces diagnostics for: wrong type, missing required, too many args, too few args, no matching variant.
 
 ### Macro Discovery
 
@@ -322,7 +361,9 @@ spindle-lsp/
   spindle.config.schema.json
   src/
     bin.ts
+    macro-supplements.json
     core/
+      diagnostic-codes.ts
       workspace/
         document-store.ts
         passage-index.ts
@@ -391,7 +432,7 @@ spindle-lsp/
 }
 ```
 
-Build: `esbuild` bundles `src/bin.ts` → `dist/bin.js` (single file, fast startup).
+Build: `esbuild` bundles `src/bin.ts` → `dist/bin.js`. `@rohal12/spindle` is marked as `external` in the esbuild config (not bundled) because its tooling entry point uses `readFileSync` with `import.meta.url` to load `macro-registry.json` from a sibling file — bundling would break this path resolution.
 
 ## Editor Configuration Examples
 
@@ -415,6 +456,82 @@ require('lspconfig').spindle.setup {
   filetypes = { 'twee3' },
 }
 ```
+
+## Semantic Tokens Legend
+
+Token types and modifiers advertised by the `semantic-tokens` plugin:
+
+| Token Type | Usage |
+|-----------|-------|
+| `function` | Macro names |
+| `variable` | `$global` and `_temp` variables |
+| `parameter` | `@local` variables |
+| `property` | Dot-access fields (`$player.health`) |
+| `keyword` | Control flow macros (`if`, `for`, `switch`) |
+| `string` | String literals in macro arguments |
+| `number` | Numeric literals |
+| `comment` | HTML comments |
+
+| Modifier | Usage |
+|---------|-------|
+| `declaration` | Variable/widget definition sites |
+| `defaultLibrary` | Built-in macros |
+| `global` | `$` story variables |
+| `local` | `_` temp variables |
+| `readonly` | `@` local/parameter variables |
+
+## Error Handling
+
+- **Missing `@rohal12/spindle` dependency** — LSP starts with an empty builtin registry. Supplements still provide descriptions/parameters. A startup diagnostic warns about the missing dependency.
+- **No `.tw`/`.twee` files in workspace** — LSP starts normally, produces no diagnostics. CLI `check` exits 0 with "no files found" message.
+- **Malformed files** — Parser is fault-tolerant: unmatched braces, unclosed macros, and invalid headers produce diagnostics rather than crashes. Each passage is parsed independently.
+- **Incompatible Spindle version** — If `getMacroRegistry()` is not available, falls back to supplements-only mode with a startup warning.
+- **CLI outside a Spindle project** — `check` exits 0 with "no files found" if no `.tw`/`.twee` files match the glob.
+
+## Testing Strategy
+
+### Unit Tests
+- **Parsers** — macro parser, argument lexer, passage parser, link parser tested against fixture strings. Cover edge cases: escaped braces `\{`, variable interpolation `{$var}`, CSS prefixes, nested containers.
+- **Parameter validator** — test each variant syntax pattern against valid/invalid argument sequences.
+- **Macro discovery** — test extraction from JS/TS source strings, including failure cases (complex expressions, computed values).
+- **Workspace model** — test incremental updates, event ordering, version-based cache invalidation.
+
+### Integration Tests
+- **LSP request/response** — use `vscode-languageserver-protocol` to send LSP messages and assert responses for each plugin (completions, hover, diagnostics, etc.).
+- **CLI** — run `spindle-lsp check` against fixture projects and assert exit codes + output format.
+
+### Fixtures
+- Sample `.tw` files covering: valid stories, macro nesting errors, broken links, undeclared variables, widget definitions, StoryVariables passage, StoryInit with `defineMacro()`.
+- Sample JS/TS files with `Story.defineMacro()` calls (simple and complex).
+
+### Feature Parity Verification
+- Map each existing diagnostic code from twee3-language-tools (100, 101, 104, 107, 114, 115, etc.) to the new LSP diagnostic. Maintain a parity checklist in the test suite.
+
+## Configuration Schema
+
+`spindle.config.yaml` (optional, for macros not discoverable via static analysis):
+
+```yaml
+macros:
+  customMacro:
+    block: false
+    description: "A custom macro loaded from an external script"
+    parameters: "receiver &+ text"
+    children:
+      - name: "option"
+        max: 5
+    parents: []
+```
+
+The schema is published as `spindle.config.schema.json` for editor validation of the config file itself.
+
+## Multi-Root Workspaces
+
+v1 supports single-root workspaces. Multi-root (`workspace/workspaceFolders`) is deferred to v2. In multi-root scenarios, each folder would get its own workspace model instance with independent passage indices and macro registries.
+
+## Plugin Inter-Dependencies
+
+Diagnostic codes are a shared contract. The `code-actions` plugin reads diagnostic codes (e.g. `SP100` for undefined macro) to offer appropriate quick fixes. These codes are defined in a shared `diagnostic-codes.ts` module in `core/`, not owned by any plugin. Both `diagnostics` and `code-actions` import from it.
 
 ## Related
 
