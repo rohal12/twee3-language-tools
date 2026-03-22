@@ -125,7 +125,7 @@ The shared data layer all plugins read from. Pure TypeScript, no LSP dependency.
 - Detects duplicates
 - Builds incoming/outgoing link graph for reachability analysis
 
-**MacroRegistry** — Four-tier macro lookup, powered by `@rohal12/spindle/tooling`.
+**MacroRegistry** — Five-tier macro lookup, powered by `@rohal12/spindle/tooling`.
 
 1. **Built-in macros** — `getMacroRegistry()` from `@rohal12/spindle/tooling` returns all Spindle builtins pre-loaded from build-time `macro-registry.json`. Provides structural metadata: name, block, subMacros, feature flags (storeVar, interpolate, merged), source.
 2. **Supplementary metadata** — `macro-supplements.json` shipped with the LSP provides descriptions, parameter schemas (variant-based, ported from the existing extension's `parameters.ts`), and children/parents constraints (ported from the existing `macros.json`). Merged on top of Spindle tooling data at startup. As upstream Spindle populates `description` and `parameters` fields, supplements can be retired per-macro.
@@ -133,7 +133,7 @@ The shared data layer all plugins read from. Pure TypeScript, no LSP dependency.
 4. **StoryInit macros** — Same scan applied to `{do}...{/do}` blocks in `:: StoryInit` passages.
 5. **Config fallback** — `spindle.config.yaml` for macros that can't be discovered statically (e.g. external script-loaded macros, or JS macros too complex for static extraction).
 
-Each macro carries: name, block flag, subMacros, storeVar, interpolate, merged, source (`builtin` | `user`), description, parameters, children (with min/max constraints), parents, skipValidation flag.
+Each macro carries: name, block flag, subMacros, storeVar, interpolate, merged, source (`builtin` | `user`), description, parameters, children (with min/max constraints), parents, skipArgs flag.
 
 ### Merged Macro Model
 
@@ -143,7 +143,8 @@ The final `MacroInfo` type used by plugins combines Spindle tooling metadata wit
 interface MacroInfo {
   // From @rohal12/spindle/tooling
   name: string;
-  block: boolean;
+  block: boolean;          // Note: supplements use "container" (ported from existing macros.json);
+                           // mapped to "block" during merge to match Spindle tooling convention
   subMacros: string[];
   storeVar?: boolean;
   interpolate?: boolean;
@@ -152,10 +153,12 @@ interface MacroInfo {
 
   // From macro-supplements.json (or upstream when populated)
   description?: string;
-  parameters?: string;          // Variant-based parameter language (e.g. "receiver &+ text")
+  parameters?: string[];    // Array of variant strings, each a parameter pattern
+                            // e.g. ["text |+ text", ""] (two variants: with args, or no args)
   children?: ChildConstraint[];
   parents?: string[];
-  skipValidation?: boolean;     // For macros with non-standard arg syntax (e.g. {for})
+  skipArgs?: boolean;       // For macros with non-standard arg syntax (e.g. {for})
+                            // Named "skipArgs" for compatibility with existing macros.json
 }
 
 interface ChildConstraint {
@@ -164,6 +167,13 @@ interface ChildConstraint {
   max?: number;
 }
 ```
+
+### Field Mapping
+
+When merging data from different sources, these field renames apply:
+- Existing `macros.json` uses `container: boolean` → mapped to `block: boolean` in `MacroInfo`
+- Existing `macros.json` uses `skipArgs: boolean` → kept as `skipArgs: boolean` (same name)
+- `macro-supplements.json` uses the same field names as the existing `macros.json` (`container`, `skipArgs`) for easy porting; the merge logic handles the rename to `block`
 
 **VariableTracker** — Scans and indexes all three variable types.
 - `$global` declarations from `StoryVariables` passage (with dot-notation fields)
@@ -176,6 +186,24 @@ interface ChildConstraint {
 - Parses `{widget "name" @param1 @param2}` definitions
 - Extracts name, parameter names, parameter count
 - Rebuilt when widget passages change
+
+### WorkspaceModel Interface
+
+```typescript
+interface WorkspaceModel {
+  readonly documents: DocumentStore;
+  readonly passages: PassageIndex;
+  readonly macros: MacroRegistry;
+  readonly variables: VariableTracker;
+  readonly widgets: WidgetRegistry;
+
+  on(event: 'documentChanged', cb: (uri: string) => void): void;
+  on(event: 'passagesUpdated', cb: () => void): void;
+  on(event: 'modelReady', cb: () => void): void;
+}
+```
+
+Plugins access sub-registries via the `workspace` property on `PluginContext`.
 
 ### Event Flow
 
@@ -197,6 +225,7 @@ File change
 - **Cancellation** — If a new change arrives while a rebuild is in progress, the in-progress rebuild is cancelled and a new one starts from the latest state.
 - **Partial rebuilds** — `PassageIndex` only re-parses the changed document, not the entire workspace. Cross-file indices (link graph, duplicate detection) are updated incrementally.
 - **Versioning** — Each document carries a version counter. Cached results (macro collection, argument parse) are keyed by document version and invalidated on change.
+- **`modelReady` semantics** — Fires once after all dependent updates (passage index, widget registry, variable tracker) complete for a given change batch. If a change only affects passages (not variables or widgets), the widget/variable rescans still run (as no-ops) and `modelReady` fires once at the end. Plugins should use `modelReady` as the safe point to read the full consistent model.
 
 ## Parsing Layer
 
@@ -229,7 +258,7 @@ Matches lexed arguments against the macro's parameter schema. Uses a **variant-b
 - **Parameter variants** — macros can have multiple valid signatures (overloaded). The validator tries each variant and reports an error only if none match.
 - **Type markers** — `&` (required), `|` (optional), `+` (additional), `...` (variadic). Example: `"receiver &+ text"` means a required receiver followed by one or more required text args.
 - **Type checking** — tokens from the argument lexer are matched against expected types: string, number, boolean, variable, expression, passage, link.
-- **`skipValidation` flag** — macros with non-standard argument syntax (e.g. `{for @item of $list}`) skip parameter validation entirely.
+- **`skipArgs` flag** — macros with non-standard argument syntax (e.g. `{for @item of $list}`) skip parameter validation entirely.
 
 Produces diagnostics for: wrong type, missing required, too many args, too few args, no matching variant.
 
@@ -471,6 +500,10 @@ Token types and modifiers advertised by the `semantic-tokens` plugin:
 | `string` | String literals in macro arguments |
 | `number` | Numeric literals |
 | `comment` | HTML comments |
+| `namespace` | Passage headers (`:: PassageName`) |
+| `type` | Passage tags (`[widget]`, `[nobr]`) |
+| `macro` | Passage metadata JSON blocks |
+| `regexp` | Special passages (`StoryVariables`, `StoryInit`, `StoryData`) |
 
 | Modifier | Usage |
 |---------|-------|
@@ -509,21 +542,26 @@ Token types and modifiers advertised by the `semantic-tokens` plugin:
 
 ## Configuration Schema
 
-`spindle.config.yaml` (optional, for macros not discoverable via static analysis):
+`spindle.config.yaml` or `spindle.config.json` (optional, for macros not discoverable via static analysis):
 
 ```yaml
 macros:
   customMacro:
-    block: false
+    container: false
     description: "A custom macro loaded from an external script"
-    parameters: "receiver &+ text"
+    parameters:
+      - "receiver &+ text"
+      - ""
     children:
       - name: "option"
         max: 5
     parents: []
+    skipArgs: false
 ```
 
-The schema is published as `spindle.config.schema.json` for editor validation of the config file itself.
+The config format uses the same field names as the existing twee3-language-tools `macros.json` (`container`, `skipArgs`) for easy migration. Both YAML and JSON formats are supported. The schema is published as `spindle.config.schema.json` for editor validation.
+
+**Migration from `*.twee-config.yml`:** Users of the existing VS Code extension can copy their custom macro definitions from `*.twee-config.yml` into `spindle.config.yaml` under the `macros` key. Field names are intentionally compatible.
 
 ## Multi-Root Workspaces
 
@@ -531,7 +569,27 @@ v1 supports single-root workspaces. Multi-root (`workspace/workspaceFolders`) is
 
 ## Plugin Inter-Dependencies
 
-Diagnostic codes are a shared contract. The `code-actions` plugin reads diagnostic codes (e.g. `SP100` for undefined macro) to offer appropriate quick fixes. These codes are defined in a shared `diagnostic-codes.ts` module in `core/`, not owned by any plugin. Both `diagnostics` and `code-actions` import from it.
+Diagnostic codes are a shared contract. The `code-actions` plugin reads diagnostic codes to offer appropriate quick fixes. These codes are defined in a shared `diagnostic-codes.ts` module in `core/`, not owned by any plugin. Both `diagnostics` and `code-actions` import from it.
+
+### Diagnostic Code Convention
+
+All codes use the `SP` prefix followed by a number, matching the existing extension's numeric codes:
+
+| Code | Severity | Meaning | Code Action |
+|------|----------|---------|-------------|
+| `SP100` | Warning | Undefined macro | Add to config file |
+| `SP101` | Error | Malformed container (unmatched open/close) | - |
+| `SP104` | Error | Illegal closing tag | - |
+| `SP107` | Error | Invalid children (wrong parent) | - |
+| `SP114` | Warning | Undeclared `$variable` | Declare in StoryVariables |
+| `SP115` | Warning | Broken passage link | - |
+| `SP116` | Warning | Widget argument count mismatch | - |
+| `SP200` | Error | Parameter type mismatch | - |
+| `SP201` | Error | Invalid argument count | - |
+| `SP300` | Hint | Dead-end passage | - |
+| `SP301` | Hint | Unreachable passage | - |
+
+Full list defined in `src/core/diagnostic-codes.ts`.
 
 ## Related
 
