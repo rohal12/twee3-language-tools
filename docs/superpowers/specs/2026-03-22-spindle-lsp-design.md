@@ -575,19 +575,27 @@ Diagnostic codes are a shared contract. The `code-actions` plugin reads diagnost
 
 All codes use the `SP` prefix followed by a number, matching the existing extension's numeric codes:
 
+Codes match the existing twee3-language-tools extension for parity:
+
 | Code | Severity | Meaning | Code Action |
 |------|----------|---------|-------------|
 | `SP100` | Warning | Undefined macro | Add to config file |
 | `SP101` | Error | Malformed container (unmatched open/close) | - |
-| `SP104` | Error | Illegal closing tag | - |
+| `SP104` | Error | Illegal closing tag (not a container) | - |
 | `SP107` | Error | Invalid children (wrong parent) | - |
-| `SP114` | Warning | Undeclared `$variable` | Declare in StoryVariables |
-| `SP115` | Warning | Broken passage link | - |
-| `SP116` | Warning | Widget argument count mismatch | - |
-| `SP200` | Error | Parameter type mismatch | - |
-| `SP201` | Error | Invalid argument count | - |
-| `SP300` | Hint | Dead-end passage | - |
-| `SP301` | Hint | Unreachable passage | - |
+| `SP108` | Error | Expected no arguments | - |
+| `SP109` | Error | Parameter type/count error (best variant) | - |
+| `SP110` | Warning | Parameter validation warning (best variant) | - |
+| `SP111` | Error | Too many arguments for variant | - |
+| `SP112` | Warning | Argument parsing warning | - |
+| `SP114` | Error | Child macro exceeded max count | - |
+| `SP115` | Error | Child macro below min count | - |
+| `SP200` | Warning | Undeclared `$variable` | Declare in StoryVariables |
+| `SP202` | Info | No StoryVariables passage found | Create StoryVariables |
+| `SP300` | Warning | Broken passage link | - |
+| `SP301` | Warning | Widget argument count mismatch | - |
+| `SP400` | Hint | Dead-end passage (no outgoing links) | - |
+| `SP401` | Hint | Unreachable passage (no incoming links) | - |
 
 Full list defined in `src/core/diagnostic-codes.ts`.
 
