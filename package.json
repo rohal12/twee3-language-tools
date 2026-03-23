@@ -447,6 +447,11 @@
 		],
 		"commands": [
 			{
+				"command": "twee3LanguageTools.restartParser",
+				"title": "Reindex All Passages and Diagnostics",
+				"category": "Twee3 Language Tools"
+			},
+			{
 				"command": "twee3LanguageTools.storyMap.show",
 				"title": "Show Story Map",
 				"category": "Twee3 Language Tools",

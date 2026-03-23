@@ -243,9 +243,10 @@ export async function activate(ctx: vscode.ExtensionContext) {
 			}
 		})
 		,
-		vscode.window.onDidChangeActiveTextEditor(editor => {
+		vscode.window.onDidChangeActiveTextEditor(async editor => {
 			if (editor && /^twee3.*/.test(editor.document.languageId)) {
-				log.trace(`[ActiveTextEditor changed] Updating diagnostics: "${editor.document.uri.path}"`);
+				log.trace(`[ActiveTextEditor changed] Parsing then updating diagnostics: "${editor.document.uri.path}"`);
+				await parseText(ctx, editor.document);
 				updateDiagnostics(ctx, editor.document, collection);
 				updateDecorations(ctx, editor);
 			}
@@ -253,8 +254,9 @@ export async function activate(ctx: vscode.ExtensionContext) {
 		,
 		vscode.workspace.onDidOpenTextDocument(async document => {
 			if (!/^twee3.*/.test(document.languageId)) return;
-			log.trace(`[Document opened] Updating diagnostics: "${document.uri.path}"`);
+			log.trace(`[Document opened] Parsing then updating diagnostics: "${document.uri.path}"`);
 			await changeStoryFormat(document);
+			await parseText(ctx, document);
 			updateDiagnostics(ctx, document, collection);
 			updateTextEditorDecorations(ctx);
 		})
@@ -354,6 +356,15 @@ export async function activate(ctx: vscode.ExtensionContext) {
 		vscode.commands.registerCommand("twee3LanguageTools.refreshDiagnostics", () => {
 			const doc = vscode.window.activeTextEditor?.document;
 			if (doc) updateDiagnostics(ctx, doc, collection);
+		})
+		,
+		vscode.commands.registerCommand("twee3LanguageTools.restartParser", async () => {
+			log.info(`[Restart] Clearing passage index and diagnostics`);
+			await start();
+			log.info(`[Restart] Re-scanning workspace`);
+			await prepare();
+			log.info(`[Restart] Done`);
+			vscode.window.showInformationMessage("Twee3 Language Tools: Parser restarted");
 		})
 		,
 		vscode.commands.registerCommand("twee3LanguageTools.passage.pack", async () => {
