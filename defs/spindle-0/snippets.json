@@ -1,0 +1,276 @@
+{
+	"StoryData": {
+		"prefix": "StoryData",
+		"body": [
+			":: StoryData",
+			"{",
+			"\t\"ifid\": \"${UUID/(.*)/${1:/upcase}/}\",",
+			"\t\"format\": \"spindle\",",
+			"\t\"format-version\": \"$1\"",
+			"}"
+		],
+		"description": "StoryData JSON chunk."
+	},
+	"StoryInterface": {
+		"prefix": "StoryInterface",
+		"body": [
+			":: StoryInterface",
+			"<div id=\"${1:interface}\">",
+			"\t<div id=\"passages\"></div>",
+			"</div>"
+		],
+		"description": "Adds default markup for StoryInterface."
+	},
+	"Macro: link": {
+		"prefix": ":link",
+		"body": [
+			"{link \"${1:title}\" \"${2:passage}\"}$3{/link}"
+		]
+	},
+	"Macro: link (no passage)": {
+		"prefix": ":linknp",
+		"body": [
+			"{link \"${1:title}\"}$2{/link}"
+		]
+	},
+	"Macro: button": {
+		"prefix": ":button",
+		"body": [
+			"{button \"${1:title}\" \"${2:passage}\"}$3{/button}"
+		]
+	},
+	"Macro: button (no passage)": {
+		"prefix": ":buttonnp",
+		"body": [
+			"{button \"${1:title}\"}$0{/button}"
+		]
+	},
+	"Macro: set": {
+		"prefix": ":set",
+		"body": [
+			"{set $1}"
+		]
+	},
+	"Macro: unset": {
+		"prefix": ":unset",
+		"body": [
+			"{unset ${1:variable}}"
+		]
+	},
+	"Macro: computed": {
+		"prefix": ":computed",
+		"body": [
+			"{computed $1}"
+		]
+	},
+	"Macro: print": {
+		"prefix": ":print",
+		"body": [
+			"{print $1}"
+		]
+	},
+	"Macro: if": {
+		"prefix": ":if",
+		"body": [
+			"{if ${1:condition}}\n\t$2\n{/if}"
+		]
+	},
+	"Macro: elseif": {
+		"prefix": ":elseif",
+		"body": [
+			"{elseif ${1:condition}}\n\t"
+		]
+	},
+	"Macro: else": {
+		"prefix": ":else",
+		"body": [
+			"{else}\n\t"
+		]
+	},
+	"Macro: for": {
+		"prefix": ":for",
+		"body": [
+			"{for ${1:condition}}\n\t$2\n{/for}"
+		]
+	},
+	"Macro: switch": {
+		"prefix": ":switch",
+		"body": [
+			"{switch ${1:expression}}\n\t{case ${2:value}}\n\t${3:content}\n$0\n{/switch}"
+		]
+	},
+	"Macro: case": {
+		"prefix": ":case",
+		"body": [
+			"{case ${1:value}}\n\t${2:content}\n"
+		]
+	},
+	"Macro: default": {
+		"prefix": ":default",
+		"body": [
+			"{default}\n\t${1:content}"
+		]
+	},
+	"Macro: do": {
+		"prefix": ":do",
+		"body": [
+			"{do}\n\t$0\n{/do}"
+		]
+	},
+	"Macro: include": {
+		"prefix": ":include",
+		"body": [
+			"{include \"${1:passage}\"}"
+		]
+	},
+	"Macro: passage": {
+		"prefix": ":passage",
+		"body": [
+			"{passage}"
+		]
+	},
+	"Macro: goto": {
+		"prefix": ":goto",
+		"body": [
+			"{goto \"${1:passage}\"}"
+		]
+	},
+	"Macro: back": {
+		"prefix": ":back",
+		"body": [
+			"{back}"
+		]
+	},
+	"Macro: forward": {
+		"prefix": ":forward",
+		"body": [
+			"{forward}"
+		]
+	},
+	"Macro: restart": {
+		"prefix": ":restart",
+		"body": [
+			"{restart}"
+		]
+	},
+	"Macro: timed": {
+		"prefix": ":timed",
+		"body": [
+			"{timed ${1:delay}}\n\t$0\n{/timed}"
+		]
+	},
+	"Macro: next": {
+		"prefix": ":next",
+		"body": [
+			"{next ${1:delay}}\n\t"
+		]
+	},
+	"Macro: stop": {
+		"prefix": ":stop",
+		"body": [
+			"{stop}"
+		]
+	},
+	"Macro: repeat": {
+		"prefix": ":repeat",
+		"body": [
+			"{repeat ${1:delay}}\n\t$0\n{/repeat}"
+		]
+	},
+	"Macro: type": {
+		"prefix": ":type",
+		"body": [
+			"{type ${1:speed}}\n\t$0\n{/type}"
+		]
+	},
+	"Macro: widget": {
+		"prefix": ":widget",
+		"body": [
+			"{widget \"${1:name}\"}\n\t$0\n{/widget}"
+		]
+	},
+	"Macro: meter": {
+		"prefix": ":meter",
+		"body": [
+			"{meter ${1:variable} ${2:min} ${3:max}}"
+		]
+	},
+	"Macro: textbox": {
+		"prefix": ":textbox",
+		"body": [
+			"{textbox \"${1:receiver}\" ${2:default}}"
+		]
+	},
+	"Macro: numberbox": {
+		"prefix": ":numberbox",
+		"body": [
+			"{numberbox \"${1:receiver}\" ${2:default}}"
+		]
+	},
+	"Macro: textarea": {
+		"prefix": ":textarea",
+		"body": [
+			"{textarea \"${1:receiver}\" ${2:default}}"
+		]
+	},
+	"Macro: checkbox": {
+		"prefix": ":checkbox",
+		"body": [
+			"{checkbox \"${1:receiver}\" ${2:unchecked} ${3:checked}}"
+		]
+	},
+	"Macro: radiobutton": {
+		"prefix": ":radiobutton",
+		"body": [
+			"{radiobutton \"${1:receiver}\" ${2:value}}"
+		]
+	},
+	"Macro: listbox": {
+		"prefix": ":listbox",
+		"body": [
+			"{listbox \"${1:receiver}\"}\n\t$0\n{/listbox}"
+		]
+	},
+	"Macro: cycle": {
+		"prefix": ":cycle",
+		"body": [
+			"{cycle \"${1:receiver}\"}\n\t$0\n{/cycle}"
+		]
+	},
+	"Macro: option": {
+		"prefix": ":option",
+		"body": [
+			"{option ${1:label}}"
+		]
+	},
+	"Macro: quicksave": {
+		"prefix": ":quicksave",
+		"body": [
+			"{quicksave}"
+		]
+	},
+	"Macro: quickload": {
+		"prefix": ":quickload",
+		"body": [
+			"{quickload}"
+		]
+	},
+	"Macro: saves": {
+		"prefix": ":saves",
+		"body": [
+			"{saves}"
+		]
+	},
+	"Macro: settings": {
+		"prefix": ":settings",
+		"body": [
+			"{settings}"
+		]
+	},
+	"Macro: story-title": {
+		"prefix": ":story-title",
+		"body": [
+			"{story-title}"
+		]
+	}
+}

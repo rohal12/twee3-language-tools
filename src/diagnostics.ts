@@ -8,11 +8,20 @@ export const updateDiagnostics = async function (ctx: vscode.ExtensionContext, d
 
 	const passages: Passage[] = getWorkspacePassages(ctx).filter(passage => passage.origin.full === document.uri.path);
 
+	const docText = document.getText();
 	const diagnostics = (await Promise.all(
 		passages.map(async (passage) => {
+			// Guard against stale passage data: if the stringRange offsets
+			// exceed the current document length, the passage index is out
+			// of date (document was edited but parseText hasn't re-run yet).
+			// Skip diagnostics for this passage — they'll be recomputed
+			// after the debounced parseText updates the passage index.
+			if (passage.stringRange.endHeader > docText.length || passage.stringRange.end > docText.length) {
+				return [];
+			}
 			const [ header, content ] = await Promise.all([ passage.getHeader(document), passage.getContent(document) ]);
 			const diags: vscode.Diagnostic[] = [];
-			if (vscode.workspace.getConfiguration("twee3LanguageTools.twee-3.warning").get("spaceAfterStartToken") && !/\s/.test(header[2])) {
+			if (vscode.workspace.getConfiguration("twee3LanguageTools.twee-3.warning").get("spaceAfterStartToken") && header.startsWith('::') && header.length > 2 && !/\s/.test(header[2])) {
 				diags.push({
 					severity: vscode.DiagnosticSeverity.Warning,
 					range: new vscode.Range(passage.range.start.line, 0, passage.range.start.line, 3),

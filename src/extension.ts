@@ -21,6 +21,8 @@ import * as sugarcube2Language from './sugarcube-2/configuration';
 import * as sugarcube2CodeActions from './sugarcube-2/code-actions';
 import { ExtractPassage, extractPassageCommand } from './extract-passage';
 import * as sugarcube2Macros from './sugarcube-2/macros';
+
+import { startSpindleLsp } from './spindle-0-client';
 import { packer } from './story-map/packer';
 
 import { passageCounter } from './status-bar';
@@ -204,7 +206,7 @@ export async function activate(ctx: vscode.ExtensionContext) {
 		,
 		vscode.languages.registerDefinitionProvider(documentSelector, {
 			provideDefinition(document: vscode.TextDocument, position: vscode.Position, token: vscode.CancellationToken): vscode.ProviderResult<vscode.Definition|vscode.LocationLink[]> {
-					return sugarcube2Macros.definition(ctx, document, position, token);
+				return sugarcube2Macros.definition(ctx, document, position, token);
 			},
 		})
 		,
@@ -241,9 +243,10 @@ export async function activate(ctx: vscode.ExtensionContext) {
 			}
 		})
 		,
-		vscode.window.onDidChangeActiveTextEditor(editor => {
+		vscode.window.onDidChangeActiveTextEditor(async editor => {
 			if (editor && /^twee3.*/.test(editor.document.languageId)) {
-				log.trace(`[ActiveTextEditor changed] Updating diagnostics: "${editor.document.uri.path}"`);
+				log.trace(`[ActiveTextEditor changed] Parsing then updating diagnostics: "${editor.document.uri.path}"`);
+				await parseText(ctx, editor.document);
 				updateDiagnostics(ctx, editor.document, collection);
 				updateDecorations(ctx, editor);
 			}
@@ -251,8 +254,9 @@ export async function activate(ctx: vscode.ExtensionContext) {
 		,
 		vscode.workspace.onDidOpenTextDocument(async document => {
 			if (!/^twee3.*/.test(document.languageId)) return;
-			log.trace(`[Document opened] Updating diagnostics: "${document.uri.path}"`);
+			log.trace(`[Document opened] Parsing then updating diagnostics: "${document.uri.path}"`);
 			await changeStoryFormat(document);
+			await parseText(ctx, document);
 			updateDiagnostics(ctx, document, collection);
 			updateTextEditorDecorations(ctx);
 		})
@@ -303,7 +307,7 @@ export async function activate(ctx: vscode.ExtensionContext) {
 		})
 		,
 		vscode.workspace.onDidDeleteFiles(e => {
-			e.files.forEach(file => sugarcube2Macros.collectCache.clearFilename(file.fsPath));
+			e.files.forEach(file => { sugarcube2Macros.collectCache.clearFilename(file.fsPath); });
 
 			const removedFilePaths = e.files.map((file) => file.path);
 			const oldPassages: Passage[] = getWorkspacePassages(ctx);
@@ -342,16 +346,25 @@ export async function activate(ctx: vscode.ExtensionContext) {
 			await parseText(ctx, document);
 			passageCounter(ctx, sbPassageCounter);
 			wordCounter(ctx, sbWordCounter);
-			
+
 			if (vscode.workspace.getConfiguration("twee3LanguageTools.passage").get("list")) passageListProvider.refresh();
 			if (storyMap.client) sendPassageDataToClient(ctx, storyMap.client);
-			
+
 			tweeProjectConfig(ctx);
 		})
 		,
 		vscode.commands.registerCommand("twee3LanguageTools.refreshDiagnostics", () => {
 			const doc = vscode.window.activeTextEditor?.document;
 			if (doc) updateDiagnostics(ctx, doc, collection);
+		})
+		,
+		vscode.commands.registerCommand("twee3LanguageTools.restartParser", async () => {
+			log.info(`[Restart] Clearing passage index and diagnostics`);
+			await start();
+			log.info(`[Restart] Re-scanning workspace`);
+			await prepare();
+			log.info(`[Restart] Done`);
+			vscode.window.showInformationMessage("Twee3 Language Tools: Parser restarted");
 		})
 		,
 		vscode.commands.registerCommand("twee3LanguageTools.passage.pack", async () => {
@@ -446,8 +459,9 @@ export async function activate(ctx: vscode.ExtensionContext) {
 				formatting.styleByWrapping(editor, "//");
 			} else if (languageId === "twee3-harlowe-3") {
 				formatting.styleByWrapping(editor, "*");
+			} else if (languageId === "twee3-spindle-0") {
+				formatting.styleByWrapping(editor, "*");
 			}
-			// TODO: Other story format support
 		})
 		,
 		vscode.commands.registerTextEditorCommand("twee3LanguageTools.toggleBold", (editor, edit) => {
@@ -456,8 +470,9 @@ export async function activate(ctx: vscode.ExtensionContext) {
 				formatting.styleByWrapping(editor, "''");
 			}  else if (languageId === "twee3-harlowe-3") {
 				formatting.styleByWrapping(editor, "**");
+			} else if (languageId === "twee3-spindle-0") {
+				formatting.styleByWrapping(editor, "**");
 			}
-			// TODO: Other story format support
 		})
 		,
 		vscode.languages.registerCodeActionsProvider(sugarcube2Language.LanguageID, new sugarcube2CodeActions.EndMacro(), {
@@ -479,4 +494,6 @@ export async function activate(ctx: vscode.ExtensionContext) {
 	updateTextEditorDecorations(ctx);
 
 	activateFolding(ctx);
+
+	startSpindleLsp(ctx);
 };

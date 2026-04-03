@@ -11,7 +11,7 @@
 	"name": "twee3-language-tools",
 	"displayName": "Twee 3 Language Tools",
 	"description": "Syntax highlighting and programmatic language tools for Twee 3.",
-	"version": "0.33.0",
+	"version": "0.33.1",
 	"author": "Cyrus Firheir",
 	"publisher": "cyrusfirheir",
 	"icon": "res/icon.png",
@@ -65,6 +65,10 @@
 			{
 				"id": "twee3-sugarcube-2",
 				"configuration": "./defs/sugarcube-2/language-configuration.json"
+			},
+			{
+				"id": "twee3-spindle-0",
+				"configuration": "./defs/spindle-0/language-configuration.json"
 			}
 		],
 		"grammars": [
@@ -126,6 +130,17 @@
 					"source.css.twee3": "css",
 					"source.html.twee3": "html"
 				}
+			},
+			{
+				"language": "twee3-spindle-0",
+				"scopeName": "source.spindle-0.twee3",
+				"path": "./defs/spindle-0/grammar.json",
+				"embeddedLanguages": {
+					"source.json.twee3": "json",
+					"source.js.twee3": "javascript",
+					"source.css.twee3": "css",
+					"source.html.twee3": "html"
+				}
 			}
 		],
 		"snippets": [
@@ -148,6 +163,10 @@
 			{
 				"language": "twee3-sugarcube-2",
 				"path": "./defs/sugarcube-2/snippets.json"
+			},
+			{
+				"language": "twee3-spindle-0",
+				"path": "./defs/spindle-0/snippets.json"
 			}
 		],
 		"semanticTokenScopes": [
@@ -169,6 +188,23 @@
 						"punctuation"
 					]
 				}
+			},
+			{
+				"language": "twee3-spindle-0",
+				"scopes": {
+					"function.defaultLibrary": [
+						"entity.name.function.builtin"
+					],
+					"variable.global": [
+						"variable.other.global"
+					],
+					"variable.local": [
+						"variable.other.local"
+					],
+					"variable.readonly": [
+						"variable.other.constant"
+					]
+				}
 			}
 		],
 		"configurationDefaults": {
@@ -185,6 +221,9 @@
 				"editor.semanticHighlighting.enabled": true
 			},
 			"[twee3-sugarcube-2]": {
+				"editor.semanticHighlighting.enabled": true
+			},
+			"[twee3-spindle-0]": {
 				"editor.semanticHighlighting.enabled": true
 			}
 		},
@@ -228,7 +267,8 @@
 						"chapbook-2",
 						"chapbook-1",
 						"harlowe-3",
-						"sugarcube-2"
+						"sugarcube-2",
+						"spindle-0"
 					],
 					"default": "",
 					"markdownDescription": "Identifier of the storyformat to override the format set by `StoryData`."
@@ -407,6 +447,11 @@
 		],
 		"commands": [
 			{
+				"command": "twee3LanguageTools.restartParser",
+				"title": "Reindex All Passages and Diagnostics",
+				"category": "Twee3 Language Tools"
+			},
+			{
 				"command": "twee3LanguageTools.storyMap.show",
 				"title": "Show Story Map",
 				"category": "Twee3 Language Tools",
@@ -502,12 +547,12 @@
 		"menus": {
 			"editor/context": [
 				{
-					"when": "editorLangId == twee3 || editorLangId == twee3-chapbook-2 || editorLangId == twee3-chapbook-1 || editorLangId == twee3-harlowe-3 || editorLangId == twee3-sugarcube-2",
+					"when": "editorLangId == twee3 || editorLangId == twee3-chapbook-2 || editorLangId == twee3-chapbook-1 || editorLangId == twee3-harlowe-3 || editorLangId == twee3-sugarcube-2 || editorLangId == twee3-spindle-0",
 					"command": "twee3LanguageTools.storyMap.focusPassage",
 					"group": "twee3LanguageToolsContextMenu"
 				},
 				{
-					"when": "editorLangId == twee3 || editorLangId == twee3-chapbook-2 || editorLangId == twee3-chapbook-1 || editorLangId == twee3-harlowe-3 || editorLangId == twee3-sugarcube-2",
+					"when": "editorLangId == twee3 || editorLangId == twee3-chapbook-2 || editorLangId == twee3-chapbook-1 || editorLangId == twee3-harlowe-3 || editorLangId == twee3-sugarcube-2 || editorLangId == twee3-spindle-0",
 					"command": "twee3LanguageTools.passage.setAsStart",
 					"group": "twee3LanguageToolsContextMenu"
 				}
@@ -573,11 +618,22 @@
 				"key": "ctrl+b",
 				"command": "twee3LanguageTools.toggleBold",
 				"when": "editorTextFocus && !editorReadOnly && editorLangId == twee3-harlowe-2"
+			},
+			{
+				"key": "ctrl+i",
+				"command": "twee3LanguageTools.toggleItalics",
+				"when": "editorTextFocus && !editorReadOnly && editorLangId == twee3-spindle-0"
+			},
+			{
+				"key": "ctrl+b",
+				"command": "twee3LanguageTools.toggleBold",
+				"when": "editorTextFocus && !editorReadOnly && editorLangId == twee3-spindle-0"
 			}
 		]
 	},
 	"dependencies": {
 		"@daiyam/regexp": "^0.2.3",
+		"@rohal12/spindle-lsp": "^0.3.5",
 		"@types/express": "^4.17.21",
 		"@types/lodash": "^4.17.7",
 		"@types/node": "^20.0.0",
@@ -601,6 +657,7 @@
 		"typescript": "^5.6.2",
 		"utf-8-validate": "^5.0.10",
 		"uuid": "^10.0.0",
+		"vscode-languageclient": "^9.0.1",
 		"vue": "^2.7.16",
 		"vue-class-component": "^7.2.6",
 		"vue-loader": "^17.4.2",
